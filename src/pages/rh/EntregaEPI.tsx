@@ -26,6 +26,7 @@ import { gerarFichaEPIPdf } from "@/lib/gerarFichaEPIPdf";
 import QRCode from "qrcode";
 import { Users } from "lucide-react";
 import { EntregaLoteEPIDialog } from "@/components/epi/EntregaLoteEPIDialog";
+import { EditarEntregaEPIDialog } from "@/components/epi/EditarEntregaEPIDialog";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 function ConfirmacaoBadge({ tipo }: { tipo: string }) {
@@ -334,21 +335,30 @@ export default function EntregaEPI() {
 
   // ─── Exclusão ───────────────────────────────────────────────────────────────
   const handleDeleteDelivery = async (delivery: any) => {
-    if (!confirm(`Deseja excluir a entrega de ${delivery.produtos?.descricao} para ${delivery.funcionarios?.nome}? O estoque será estornado.`)) return;
+    if (!confirm(`Deseja excluir a entrega de ${delivery.produtos?.descricao} para ${delivery.funcionarios?.nome}? A quantidade será devolvida ao estoque.`)) return;
     try {
-      const { error: delErr } = await supabase.from("entregas_epi").delete().eq("id", delivery.id);
+      const { error: delErr } = await supabase.from("entregas_epi").delete().eq("id", delivery.id).select("id").single();
       if (delErr) throw delErr;
-      await supabase.from("movimentacoes_estoque").insert({
+      const { error: movErr } = await supabase.from("movimentacoes_estoque").insert({
         produto_id: delivery.produto_id,
         tipo: "entrada",
         quantidade: delivery.quantidade,
         obra_id: delivery.obra_id,
         observacoes: `ESTORNO: Exclusão de entrega para ${delivery.funcionarios?.nome}`
       });
-      toast({ title: "Entrega excluída e estoque estornado!" });
+      if (movErr) {
+        toast({
+          title: "Entrega excluída, mas o estoque não foi estornado",
+          description: "Faça a conferência no módulo Estoque antes de um novo lançamento.",
+          variant: "destructive",
+        });
+      } else {
+        toast({ title: "Entrega excluída e estoque estornado!" });
+      }
+      setFichasRefreshKey((key) => key + 1);
       loadData();
     } catch (err: any) {
-      toast({ title: "Erro ao excluir", description: err.message, variant: "destructive" });
+      toast({ title: "Erro ao excluir entrega", description: err.message, variant: "destructive" });
     }
   };
 
@@ -542,10 +552,24 @@ export default function EntregaEPI() {
                                 <RotateCcw size={12} /> Dev.
                               </button>
                             )}
+                            {/* Correção de lançamento */}
+                            <button
+                              onClick={() => { setEditingDelivery(e); setShowEditDialog(true); }}
+                              title="Editar EPI, funcionário, quantidade ou data"
+                              aria-label={`Editar entrega de ${e.produtos?.descricao}`}
+                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-100 text-slate-700 hover:bg-amber-100 hover:text-amber-700 text-[10px] font-bold transition-colors"
+                            >
+                              <Edit size={12} /> Editar
+                            </button>
                             {/* Excluir */}
-                            <Button variant="ghost" size="icon" onClick={() => handleDeleteDelivery(e)} className="h-7 w-7 text-slate-300 hover:text-rose-500 hover:bg-rose-50 opacity-0 group-hover:opacity-100 transition-all rounded-xl">
-                              <Trash2 size={14} />
-                            </Button>
+                            <button
+                              onClick={() => handleDeleteDelivery(e)}
+                              title="Excluir lançamento e devolver quantidade ao estoque"
+                              aria-label={`Excluir entrega de ${e.produtos?.descricao}`}
+                              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 text-[10px] font-bold transition-colors"
+                            >
+                              <Trash2 size={12} /> Excluir
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -704,6 +728,16 @@ export default function EntregaEPI() {
           </div>
         </DialogContent>
       </Dialog>
+
+      <EditarEntregaEPIDialog
+        entrega={editingDelivery}
+        open={showEditDialog}
+        onOpenChange={setShowEditDialog}
+        produtos={produtos}
+        obras={obras}
+        funcionarios={funcionarios}
+        onDone={() => { loadData(); setFichasRefreshKey((key) => key + 1); }}
+      />
 
       {/* ─── Dialog: QR Code Assinatura ─────────────────────────────────────────── */}
       <Dialog open={showQRDialog} onOpenChange={setShowQRDialog}>
