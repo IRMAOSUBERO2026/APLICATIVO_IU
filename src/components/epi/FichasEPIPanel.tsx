@@ -7,6 +7,8 @@ import AtestarItensDialog from "@/components/epi/AtestarItensDialog";
 import { FileSignature, FileDown, Search, Loader2, Copy, ExternalLink, Users, RefreshCw, CheckCircle2, Clock, AlertTriangle, AlertCircle, XCircle, MessageCircle, Camera, ShieldCheck } from "lucide-react";
 import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
+import FichaEPIItensDialog from "@/components/epi/FichaEPIItensDialog";
+import { carregarPaginasEPI } from "@/lib/carregarPaginasEPI";
 
 interface FuncRow {
   id: string;
@@ -28,6 +30,8 @@ interface Obra { id: string; nome: string; codigo: string; }
 
 interface FichasEPIPanelProps {
   refreshKey?: number;
+  onEdit?: (entrega: any) => void;
+  onDelete?: (entrega: any) => void;
 }
 
 const normalizeSearch = (value: string) =>
@@ -44,7 +48,8 @@ const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
   expirado: { label: "Expirado", cls: "bg-muted text-muted-foreground border-border" },
 };
 
-export default function FichasEPIPanel({ refreshKey = 0 }: FichasEPIPanelProps) {
+export default function FichasEPIPanel({ refreshKey = 0, onEdit, onDelete }: FichasEPIPanelProps) {
+  const [fichaFunc, setFichaFunc] = useState<{ id: string; nome: string } | null>(null);
   const [rows, setRows] = useState<FuncRow[]>([]);
   const [obras, setObras] = useState<Obra[]>([]);
   const [loading, setLoading] = useState(true);
@@ -68,10 +73,15 @@ export default function FichasEPIPanel({ refreshKey = 0 }: FichasEPIPanelProps) 
     // Fetch resources
     const [funcRes, entRes, assRes, obrasRes] = await Promise.all([
       supabase.from("funcionarios").select("id, nome, cargo, status, empresa_id, obra_id, telefone").order("nome"),
-      supabase.from("entregas_epi").select("id, funcionario_id, status, confirmacao_tipo, data_entrega").order("data_entrega", { ascending: false }),
+      carregarPaginasEPI<any>((inicio, fim) => supabase.from("entregas_epi").select("id, funcionario_id, status, confirmacao_tipo, data_entrega").order("data_entrega", { ascending: false }).order("id", { ascending: false }).range(inicio, fim)).then(data => ({ data, error: null })).catch(error => ({ data: null, error })),
       supabase.from("assinaturas_digitais").select("funcionario_id, status, created_at, token_acesso").eq("documento_tipo", "ficha_epi").order("created_at", { ascending: false }),
       supabase.from("obras").select("id, nome, codigo").order("codigo"),
     ]);
+    if (entRes.error) {
+      toast({ title: "Não foi possível sincronizar todas as entregas", description: "Tente sincronizar as fichas novamente.", variant: "destructive" });
+      setLoading(false);
+      return;
+    }
 
     // Handle token query safely
     let tokensData: any[] = [];
@@ -457,6 +467,9 @@ export default function FichasEPIPanel({ refreshKey = 0 }: FichasEPIPanelProps) 
                       <td className="px-4 py-3 md:sticky md:right-0 md:z-10 md:bg-card shadow-[-8px_0_12px_-8px_rgba(0,0,0,0.15)]">
 
                         <div className="flex items-center justify-end gap-2">
+                          {onEdit && onDelete && (
+                            <Button variant="outline" size="sm" onClick={() => setFichaFunc({ id: r.id, nome: r.nome })}>Abrir ficha</Button>
+                          )}
                           <label
                             className={`inline-flex items-center gap-1 rounded-md border bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 cursor-pointer ${r.total_entregas === 0 ? 'opacity-40 cursor-not-allowed' : ''}`}
                             title="Confirmar entrega com foto"
@@ -524,6 +537,9 @@ export default function FichasEPIPanel({ refreshKey = 0 }: FichasEPIPanelProps) 
         </div>
       </div>
 
+      {fichaFunc && onEdit && onDelete && (
+        <FichaEPIItensDialog funcionario={fichaFunc} refreshKey={refreshKey} onClose={() => setFichaFunc(null)} onEdit={onEdit} onDelete={onDelete} />
+      )}
       <AtestarItensDialog
         open={!!atestarFunc}
         onOpenChange={(o) => { if (!o) setAtestarFunc(null); }}

@@ -581,7 +581,7 @@ export default function EntregaEPI() {
           </TabsContent>
 
           <TabsContent value="fichas">
-            <FichasEPIPanel refreshKey={fichasRefreshKey} />
+            <FichasEPIPanel refreshKey={fichasRefreshKey} onEdit={(entrega) => { setEditingDelivery(entrega); setShowEditDialog(true); }} onDelete={handleDeleteDelivery} />
           </TabsContent>
         </Tabs>
       </div>
