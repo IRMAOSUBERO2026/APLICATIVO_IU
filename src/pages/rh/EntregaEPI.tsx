@@ -458,6 +458,7 @@ export default function EntregaEPI() {
           </TabsList>
 
           <TabsContent value="entregas" className="space-y-4">
+            <p className="text-sm text-muted-foreground">Este histórico mostra até 500 entregas recentes. Para consultar ou corrigir entregas antigas, vá em <strong>Fichas Digitais</strong> e clique em <strong>Abrir ficha</strong> no funcionário.</p>
             {/* Filtros */}
             <div className="flex gap-3 items-center">
               <div className="bg-white p-2 rounded-2xl border shadow-sm flex items-center gap-2 flex-1">

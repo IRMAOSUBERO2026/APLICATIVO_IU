@@ -277,7 +277,7 @@ export default function FichasEPIPanel({ refreshKey = 0, onEdit, onDelete }: Fic
         </Button>
       </div>
       <p className="text-[11px] text-slate-500 bg-slate-50 p-4 rounded-xl border border-dashed border-slate-200">
-        A ficha consolida automaticamente todo o histórico de entregas. <b>Nota:</b> Se os botões estiverem desativados, o funcionário ainda não possui entregas registradas.
+        Use <b>Abrir ficha</b> para consultar, editar ou excluir entregas de qualquer data. A ficha consolida automaticamente todo o histórico. <b>Nota:</b> Os botões de assinatura exigem entregas ativas registradas.
       </p>
 
       {/* Dashboard EPI KPIs */}
