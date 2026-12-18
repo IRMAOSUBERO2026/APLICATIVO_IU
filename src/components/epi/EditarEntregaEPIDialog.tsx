@@ -3,7 +3,8 @@ import { format } from "date-fns";
 import { AlertTriangle, Edit, Package } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
-import { calcularAjustesEdicaoEntrega } from "@/lib/entregaEPIEstoque";
+import { calcularAjustesEdicaoEntrega, entregaMovimentaEstoque } from "@/lib/entregaEPIEstoque";
+import { dataEntregaISO } from "@/lib/dataEntregaEPI";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -54,7 +55,7 @@ export function EditarEntregaEPIDialog({ entrega, open, onOpenChange, produtos, 
       produto_id: entrega.produto_id,
       obra_id: entrega.obra_id || "central",
       quantidade: String(entrega.quantidade),
-      data_entrega: entrega.data_entrega ? format(new Date(entrega.data_entrega), "yyyy-MM-dd") : format(new Date(), "yyyy-MM-dd"),
+      data_entrega: dataEntregaISO(entrega.data_entrega) || format(new Date(), "yyyy-MM-dd"),
       motivo: entrega.motivo || "Primeira Entrega",
     });
   }, [entrega, open]);
@@ -67,6 +68,7 @@ export function EditarEntregaEPIDialog({ entrega, open, onOpenChange, produtos, 
   const motivosOpcoes = form.motivo && !MOTIVOS.includes(form.motivo) ? [form.motivo, ...MOTIVOS] : MOTIVOS;
   const obraAtualExiste = form.obra_id === "central" || obras.some((o) => o.id === form.obra_id);
   const tinhaConfirmacao = entrega && (entrega.confirmacao_tipo || "pendente") !== "pendente";
+  const movimentaEstoque = entregaMovimentaEstoque(entrega || {});
 
   const salvar = async () => {
     if (!entrega) return;
@@ -85,7 +87,7 @@ export function EditarEntregaEPIDialog({ entrega, open, onOpenChange, produtos, 
     const saldoDisponivel = produtoAtual.saldo === undefined
       ? undefined
       : Number(produtoAtual.saldo) + (mesmoProduto ? quantidadeAnterior : 0);
-    if (saldoDisponivel !== undefined && quantidade > saldoDisponivel) {
+    if (movimentaEstoque && saldoDisponivel !== undefined && quantidade > saldoDisponivel) {
       toast({
         title: "Estoque insuficiente",
         description: `Há ${saldoDisponivel} unidade(s) disponível(is) para esta correção.`,
@@ -97,7 +99,7 @@ export function EditarEntregaEPIDialog({ entrega, open, onOpenChange, produtos, 
     const funcionario = funcionarios.find((f) => f.id === form.funcionario_id);
     const obraId = form.obra_id === "central" ? null : form.obra_id;
     const ajustes = calcularAjustesEdicaoEntrega(
-      { produto_id: entrega.produto_id, quantidade: quantidadeAnterior, obra_id: entrega.obra_id || null },
+      { produto_id: entrega.produto_id, quantidade: quantidadeAnterior, obra_id: entrega.obra_id || null, observacoes: entrega.observacoes },
       { produto_id: form.produto_id, quantidade, obra_id: obraId },
       `Correção de entrega EPI: ${entrega.funcionarios?.nome || funcionario?.nome || "funcionário"}`,
     );
@@ -114,7 +116,7 @@ export function EditarEntregaEPIDialog({ entrega, open, onOpenChange, produtos, 
           quantidade,
           ca_numero: produtoAtual.ca_numero,
           motivo: form.motivo,
-          data_entrega: new Date(`${form.data_entrega}T12:00:00`).toISOString(),
+          data_entrega: form.data_entrega,
           confirmacao_tipo: "pendente",
           confirmacao_em: null,
           confirmacao_url: null,
@@ -140,7 +142,11 @@ export function EditarEntregaEPIDialog({ entrega, open, onOpenChange, produtos, 
 
       toast({
         title: "Entrega corrigida com sucesso!",
-        description: tinhaConfirmacao ? "O item voltou para pendente e precisa de nova confirmação." : "Os dados e o estoque foram atualizados.",
+        description: tinhaConfirmacao
+          ? "O item voltou para pendente e precisa de nova confirmação."
+          : movimentaEstoque
+            ? "Os dados e o estoque foram atualizados."
+            : "Os dados foram atualizados sem alterar o estoque.",
       });
       onOpenChange(false);
       onDone();
@@ -158,7 +164,7 @@ export function EditarEntregaEPIDialog({ entrega, open, onOpenChange, produtos, 
           <DialogTitle className="flex items-center gap-2 text-xl font-black uppercase tracking-tight">
             <Edit className="text-amber-500" size={22} /> Editar entrega de EPI
           </DialogTitle>
-          <DialogDescription>Corrija os dados lançados por engano. O estoque será ajustado automaticamente.</DialogDescription>
+          <DialogDescription>{movimentaEstoque ? "Corrija os dados lançados por engano. O estoque será ajustado automaticamente." : "Corrija os dados desta importação antiga. O estoque não será alterado."}</DialogDescription>
         </DialogHeader>
 
         {tinhaConfirmacao && (

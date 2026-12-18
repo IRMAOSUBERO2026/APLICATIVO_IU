@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { format } from "date-fns";
 import { Edit, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { carregarPaginasEPI } from "@/lib/carregarPaginasEPI";
+import { formatarDataEntregaEPI } from "@/lib/dataEntregaEPI";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -48,7 +48,7 @@ export default function FichaEPIItensDialog({ funcionario, refreshKey, onClose, 
                 <div key={entrega.id} className="rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center gap-3" data-testid="ficha-epi-item">
                   <div className="flex-1 min-w-0 space-y-1">
                     <p className="font-semibold break-words">{entrega.produtos?.descricao || entrega.observacoes || "EPI sem descrição"}</p>
-                    <p className="text-sm">{format(new Date(entrega.data_entrega), "dd/MM/yyyy")} · Quantidade: {entrega.quantidade} · CA: {entrega.ca_numero || entrega.produtos?.ca_numero || "—"}</p>
+                    <p className="text-sm">{formatarDataEntregaEPI(entrega.data_entrega)} · Quantidade: {entrega.quantidade} · CA: {entrega.ca_numero || entrega.produtos?.ca_numero || "—"}</p>
                     <p className="text-xs text-muted-foreground break-words">{entrega.obras?.nome || "Depósito Central"} · Status: {entrega.status || "ativo"} · {entrega.motivo || "Sem motivo informado"}</p>
                   </div>
                   <div className="flex gap-2 shrink-0">

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "@/hooks/use-toast";
 import { format } from "date-fns";
+import { formatarDataEntregaEPI } from "@/lib/dataEntregaEPI";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Loader2, ShieldCheck, Undo2 } from "lucide-react";
@@ -154,7 +155,7 @@ export default function AtestarItensDialog({ open, onOpenChange, funcionarioId, 
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium truncate">{item.produto?.descricao || "Equipamento / EPI"}</p>
                     <p className="text-[11px] text-muted-foreground">
-                      {item.data_entrega ? format(new Date(item.data_entrega), "dd/MM/yyyy") : "—"}
+                      {formatarDataEntregaEPI(item.data_entrega)}
                       {item.ca_numero ? ` · CA ${item.ca_numero}` : ""}
                       {` · Qtd ${item.quantidade ?? 1}`}
                     </p>

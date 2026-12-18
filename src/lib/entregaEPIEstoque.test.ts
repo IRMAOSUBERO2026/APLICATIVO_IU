@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calcularAjustesEdicaoEntrega } from "./entregaEPIEstoque";
+import { calcularAjustesEdicaoEntrega, entregaMovimentaEstoque, OBSERVACAO_IMPORTACAO_RETROATIVA_EPI } from "./entregaEPIEstoque";
 
 const anterior = { produto_id: "luva", quantidade: 2, obra_id: "obra-a" };
 
@@ -25,5 +25,17 @@ describe("correção de entrega de EPI", () => {
       { produto_id: "luva", tipo: "entrada", quantidade: 2, obra_id: "obra-a", observacoes: "Correção" },
       { produto_id: "capacete", tipo: "saida", quantidade: 3, obra_id: "obra-b", observacoes: "Correção" },
     ]);
+  });
+
+  it("reconhece importações antigas que nunca baixaram estoque", () => {
+    expect(entregaMovimentaEstoque({ observacoes: `${OBSERVACAO_IMPORTACAO_RETROATIVA_EPI} - FICHA RETROATIVA` })).toBe(false);
+    expect(entregaMovimentaEstoque({ observacoes: "Entrega via sistema - Primeira Entrega" })).toBe(true);
+    expect(entregaMovimentaEstoque({ observacoes: null })).toBe(true);
+  });
+
+  it("não cria entrada nem saída ao editar uma importação antiga", () => {
+    const importada = { ...anterior, observacoes: `${OBSERVACAO_IMPORTACAO_RETROATIVA_EPI} - FICHA RETROATIVA` };
+    expect(calcularAjustesEdicaoEntrega(importada, { ...anterior, quantidade: 1 }, "Correção")).toEqual([]);
+    expect(calcularAjustesEdicaoEntrega(importada, { produto_id: "capacete", quantidade: 5, obra_id: "obra-b" }, "Correção")).toEqual([]);
   });
 });

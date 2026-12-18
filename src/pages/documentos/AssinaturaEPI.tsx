@@ -8,6 +8,7 @@ import { useParams } from "react-router-dom";
 import SignaturePad from "signature_pad";
 import { supabase } from "@/integrations/supabase/client";
 import { format } from "date-fns";
+import { formatarDataEntregaEPI } from "@/lib/dataEntregaEPI";
 import { HardHat, CheckCircle2, XCircle, Clock, Pen, RotateCcw } from "lucide-react";
 import logoBranco from "@/assets/logo-oficial.png";
 
@@ -295,7 +296,7 @@ export default function AssinaturaEPI() {
                 <div className="flex-1">
                   <p className="text-sm font-bold text-slate-800">{e.produtos?.descricao || "EPI"}</p>
                   <p className="text-[10px] text-slate-400 font-medium">
-                    Data: {format(new Date(e.data_entrega), "dd/MM/yyyy")} · Qtd: {e.quantidade} · CA: {e.produtos?.ca_numero || "—"}
+                    Data: {formatarDataEntregaEPI(e.data_entrega)} · Qtd: {e.quantidade} · CA: {e.produtos?.ca_numero || "—"}
                   </p>
                 </div>
               </div>

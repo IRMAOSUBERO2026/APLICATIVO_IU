@@ -1,7 +1,15 @@
+export const OBSERVACAO_IMPORTACAO_RETROATIVA_EPI = "Importação retroativa de ficha antiga";
+
 export interface EntregaEstoque {
   produto_id: string;
   quantidade: number;
   obra_id: string | null;
+  observacoes?: string | null;
+}
+
+/** Importações antigas só reconstituem a ficha e nunca baixaram o estoque. */
+export function entregaMovimentaEstoque(entrega: { observacoes?: string | null }): boolean {
+  return !entrega.observacoes?.trim().startsWith(OBSERVACAO_IMPORTACAO_RETROATIVA_EPI);
 }
 
 export interface AjusteEstoque {
@@ -24,6 +32,7 @@ export function calcularAjustesEdicaoEntrega(
   if (anterior.quantidade <= 0 || atual.quantidade <= 0) {
     throw new Error("As quantidades da entrega devem ser maiores que zero.");
   }
+  if (!entregaMovimentaEstoque(anterior)) return [];
 
   const ajustes: Omit<AjusteEstoque, "observacoes">[] = [];
 

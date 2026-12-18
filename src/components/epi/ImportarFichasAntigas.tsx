@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Archive, Plus, Trash2, Loader2, CheckCircle2 } from "lucide-react";
+import { OBSERVACAO_IMPORTACAO_RETROATIVA_EPI } from "@/lib/entregaEPIEstoque";
 
 interface Props {
   onImported: () => void;
@@ -65,7 +66,7 @@ export function ImportarFichasAntigas({ onImported }: Props) {
         quantidade: Number(l.quantidade),
         ca_numero: l.ca_numero || null,
         motivo: l.motivo,
-        observacoes: `Importação retroativa de ficha antiga - ${l.motivo}`,
+        observacoes: `${OBSERVACAO_IMPORTACAO_RETROATIVA_EPI} - ${l.motivo}`,
         data_entrega: l.data_entrega,
       }));
       const { error } = await supabase.from("entregas_epi").insert(rows);

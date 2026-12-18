@@ -68,7 +68,6 @@ export function EntregaLoteEPIDialog({ open, onOpenChange, produtos, obras, func
     }
     setSalvando(true);
     try {
-      const dataIso = new Date(data + "T12:00:00").toISOString();
       const funcs = funcionarios.filter((f) => selecionados.includes(f.id));
       const rows = funcs.map((f) => ({
         funcionario_id: f.id,
@@ -79,7 +78,7 @@ export function EntregaLoteEPIDialog({ open, onOpenChange, produtos, obras, func
         ca_numero: produto.ca_numero,
         motivo,
         observacoes: `Entrega em lote - ${motivo}`,
-        data_entrega: dataIso,
+        data_entrega: data,
         status: "ativo",
         confirmacao_tipo: "pendente",
       }));

@@ -27,6 +27,8 @@ import QRCode from "qrcode";
 import { Users } from "lucide-react";
 import { EntregaLoteEPIDialog } from "@/components/epi/EntregaLoteEPIDialog";
 import { EditarEntregaEPIDialog } from "@/components/epi/EditarEntregaEPIDialog";
+import { entregaMovimentaEstoque } from "@/lib/entregaEPIEstoque";
+import { formatarDataEntregaEPI } from "@/lib/dataEntregaEPI";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 function ConfirmacaoBadge({ tipo }: { tipo: string }) {
@@ -181,7 +183,7 @@ export default function EntregaEPI() {
         ca_numero: item.ca_numero || null,
         motivo: item.observacoes,
         observacoes: `Entrega via sistema - ${item.observacoes}`,
-        data_entrega: form.data_entrega ? new Date(form.data_entrega + "T12:00:00").toISOString() : new Date().toISOString(),
+        data_entrega: form.data_entrega || format(new Date(), "yyyy-MM-dd"),
         status: "ativo",
         confirmacao_tipo: "pendente",
       }));
@@ -320,7 +322,9 @@ export default function EntregaEPI() {
       const { error } = await supabase.from("entregas_epi").update({
         status: devolucaoForm.status,
         data_devolucao: devolucaoForm.data_devolucao,
-        observacoes: devolucaoForm.observacao || devolucaoTarget.observacoes,
+        observacoes: entregaMovimentaEstoque(devolucaoTarget)
+          ? devolucaoForm.observacao || devolucaoTarget.observacoes
+          : [devolucaoTarget.observacoes, devolucaoForm.observacao ? `Devolução: ${devolucaoForm.observacao}` : ""].filter(Boolean).join(" | "),
         disponivel_reuso,
       }).eq("id", devolucaoTarget.id);
       if (error) throw error;
@@ -335,25 +339,33 @@ export default function EntregaEPI() {
 
   // ─── Exclusão ───────────────────────────────────────────────────────────────
   const handleDeleteDelivery = async (delivery: any) => {
-    if (!confirm(`Deseja excluir a entrega de ${delivery.produtos?.descricao} para ${delivery.funcionarios?.nome}? A quantidade será devolvida ao estoque.`)) return;
+    const movimentaEstoque = entregaMovimentaEstoque(delivery);
+    const avisoEstoque = movimentaEstoque
+      ? " A quantidade será devolvida ao estoque."
+      : " Esta importação antiga não alterará o estoque.";
+    if (!confirm(`Deseja excluir a entrega de ${delivery.produtos?.descricao} para ${delivery.funcionarios?.nome}?${avisoEstoque}`)) return;
     try {
       const { error: delErr } = await supabase.from("entregas_epi").delete().eq("id", delivery.id).select("id").single();
       if (delErr) throw delErr;
-      const { error: movErr } = await supabase.from("movimentacoes_estoque").insert({
-        produto_id: delivery.produto_id,
-        tipo: "entrada",
-        quantidade: delivery.quantidade,
-        obra_id: delivery.obra_id,
-        observacoes: `ESTORNO: Exclusão de entrega para ${delivery.funcionarios?.nome}`
-      });
-      if (movErr) {
-        toast({
-          title: "Entrega excluída, mas o estoque não foi estornado",
-          description: "Faça a conferência no módulo Estoque antes de um novo lançamento.",
-          variant: "destructive",
+      if (movimentaEstoque) {
+        const { error: movErr } = await supabase.from("movimentacoes_estoque").insert({
+          produto_id: delivery.produto_id,
+          tipo: "entrada",
+          quantidade: delivery.quantidade,
+          obra_id: delivery.obra_id,
+          observacoes: `ESTORNO: Exclusão de entrega para ${delivery.funcionarios?.nome}`
         });
+        if (movErr) {
+          toast({
+            title: "Entrega excluída, mas o estoque não foi estornado",
+            description: "Faça a conferência no módulo Estoque antes de um novo lançamento.",
+            variant: "destructive",
+          });
+        } else {
+          toast({ title: "Entrega excluída e estoque estornado!" });
+        }
       } else {
-        toast({ title: "Entrega excluída e estoque estornado!" });
+        toast({ title: "Entrega antiga excluída sem alterar o estoque!" });
       }
       setFichasRefreshKey((key) => key + 1);
       loadData();
@@ -498,7 +510,7 @@ export default function EntregaEPI() {
                       <tr><td colSpan={8} className="px-4 py-12 text-center text-slate-400">Nenhuma entrega encontrada.</td></tr>
                     ) : filteredEntregas.map(e => (
                       <tr key={e.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors group">
-                        <td className="px-4 py-4 text-xs font-semibold text-slate-400">{format(new Date(e.data_entrega), "dd/MM/yyyy")}</td>
+                        <td className="px-4 py-4 text-xs font-semibold text-slate-400">{formatarDataEntregaEPI(e.data_entrega)}</td>
                         <td className="px-4 py-4 font-bold text-slate-800">{e.funcionarios?.nome || "—"}</td>
                         <td className="px-4 py-4 text-slate-600">
                           <div className="flex flex-col">
@@ -565,7 +577,7 @@ export default function EntregaEPI() {
                             {/* Excluir */}
                             <button
                               onClick={() => handleDeleteDelivery(e)}
-                              title="Excluir lançamento e devolver quantidade ao estoque"
+                              title={entregaMovimentaEstoque(e) ? "Excluir lançamento e devolver quantidade ao estoque" : "Excluir importação antiga sem alterar o estoque"}
                               aria-label={`Excluir entrega de ${e.produtos?.descricao}`}
                               className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 text-[10px] font-bold transition-colors"
                             >

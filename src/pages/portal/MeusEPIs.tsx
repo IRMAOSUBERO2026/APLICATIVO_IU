@@ -9,6 +9,7 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { format } from "date-fns";
+import { formatarDataEntregaEPI } from "@/lib/dataEntregaEPI";
 import { HardHat, AlertTriangle, CheckCircle2, Clock, Pen, ArrowLeft } from "lucide-react";
 
 interface EntregaEPI {
@@ -159,7 +160,7 @@ export default function MeusEPIs() {
                   <p className="text-sm font-bold text-slate-800">{e.produtos?.descricao || "EPI"}</p>
                 </div>
                 <p className="text-xs text-slate-400 font-semibold text-center whitespace-nowrap">
-                  {format(new Date(e.data_entrega), "dd/MM/yyyy")}
+                  {formatarDataEntregaEPI(e.data_entrega)}
                 </p>
                 <p className="text-xs font-bold text-center text-[#2D6A1A]">
                   {e.produtos?.ca_numero || e.ca_numero || "—"}
