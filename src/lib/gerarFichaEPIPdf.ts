@@ -9,6 +9,8 @@ import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import logoBranco from "@/assets/logo-oficial.png";
 import { carregarAssinaturaFuncionario } from "@/lib/assinaturaImagem";
+import { carregarPaginasEPI } from "@/lib/carregarPaginasEPI";
+import { PeriodoFichaEPI, textoPeriodoFichaEPI, validarPeriodoFichaEPI } from "@/lib/periodoFichaEPI";
 
 // ---------- Paleta ----------
 const C_GREEN: [number, number, number] = [45, 106, 26];      // #2D6A1A
@@ -36,7 +38,7 @@ const FOOTER_H = 9;
 // ---------- Utils ----------
 function safeDate(d: any): string {
   if (!d) return "—";
-  try { const dt = new Date(d); if (isNaN(dt.getTime())) return "—"; return format(dt, "dd/MM/yyyy"); } catch { return "—"; }
+  try { const dt = new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T12:00:00` : d); if (isNaN(dt.getTime())) return "—"; return format(dt, "dd/MM/yyyy"); } catch { return "—"; }
 }
 
 async function fetchAsDataUrl(url: string): Promise<string | null> {
@@ -69,7 +71,7 @@ function fit(doc: jsPDF, text: string, maxW: number): string {
 }
 
 // ---------- Cabeçalho ----------
-function drawHeader(doc: jsPDF, logo: string | null) {
+function drawHeader(doc: jsPDF, logo: string | null, periodo?: PeriodoFichaEPI) {
   doc.setFillColor(C_GREEN[0], C_GREEN[1], C_GREEN[2]);
   doc.rect(0, 0, PAGE_W, HEADER_H, "F");
 
@@ -95,7 +97,7 @@ function drawHeader(doc: jsPDF, logo: string | null) {
   doc.text("NR-6 — Equipamento de Proteção Individual — MTE", PAGE_W - MX - 2, 14, { align: "right" });
 
   doc.setFontSize(7);
-  doc.text(`Emitido em: ${format(new Date(), "dd/MM/yyyy")}`, PAGE_W - MX - 2, 18.5, { align: "right" });
+  doc.text(textoPeriodoFichaEPI(periodo), PAGE_W - MX - 2, 18.5, { align: "right" });
 
   const stripY = HEADER_H;
   const stripH = 1;
@@ -158,7 +160,7 @@ function drawFooter(doc: jsPDF, pageNum: number, totalPagesStr: string) {
   doc.setFont("helvetica", "normal");
   doc.setFontSize(6);
   doc.setTextColor(220, 220, 220);
-  doc.text(`Impresso em ${format(new Date(), "dd/MM/yyyy")} — Pág. ${String(pageNum).padStart(2, '0')}/${totalPagesStr}`, PAGE_W - MX - 2, y + 5.5, { align: "right" });
+  doc.text(`Pág. ${String(pageNum).padStart(2, '0')}/${totalPagesStr}`, PAGE_W - MX - 2, y + 5.5, { align: "right" });
 }
 
 // ---------- Identificação ----------
@@ -343,8 +345,7 @@ function drawAssinaturas(doc: jsPDF, y: number, func: any, empresa: any, logo: s
   ty += 7;
   doc.setFont("helvetica", "italic");
   doc.setTextColor(C_LABEL[0], C_LABEL[1], C_LABEL[2]);
-  doc.text(`Emitido em: ${format(new Date(), "dd/MM/yyyy 'às' HH:mm")}`, xEmp + 2, ty);
-  doc.text(`Doc: ${docHash}`, xEmp + 2, ty + 3);
+  doc.text(`Doc: ${docHash}`, xEmp + 2, ty);
 
   return Math.max(yColab + 11, yEmp + hEmp + 2);
 }
@@ -415,8 +416,9 @@ export type ModoFichaEPI = "auto" | "assinado" | "branco";
 export async function gerarFichaEPIPdf(
   funcionarioId: string,
   empresaId: string,
-  opts: { modo?: ModoFichaEPI } = {}
+  opts: { modo?: ModoFichaEPI; periodo?: PeriodoFichaEPI } = {}
 ): Promise<Blob> {
+  validarPeriodoFichaEPI(opts.periodo);
   const modo: ModoFichaEPI = opts.modo || "auto";
   const { data: func } = await supabase.from("funcionarios").select("*").eq("id", funcionarioId).single();
   const { data: empresa } = await supabase.from("empresas").select("*").eq("id", empresaId).single();
@@ -425,13 +427,19 @@ export async function gerarFichaEPIPdf(
   // O hash do documento usa os primeiros 8 caracteres de alguma entrega_id ou do funcionario_id
   const docHash = func.id.substring(0, 8).toUpperCase();
 
-  const { data: entregas } = await supabase
+  const entregas = await carregarPaginasEPI<any>((inicio, fim) => {
+    let query = supabase
     .from("entregas_epi")
     .select(`id, data_entrega, quantidade, ca_numero, motivo, observacoes,
       confirmacao_url, status, confirmacao_tipo, confirmacao_em,
       produto:produtos!left (descricao, ca_numero)`)
     .eq("funcionario_id", funcionarioId)
-    .order("data_entrega", { ascending: true });
+    .order("data_entrega", { ascending: true })
+    .order("id", { ascending: true });
+    if (opts.periodo) query = query.gte("data_entrega", opts.periodo.inicio).lte("data_entrega", opts.periodo.fim);
+    return query.range(inicio, fim);
+  });
+  if (opts.periodo && !entregas.length) throw new Error("Nenhuma entrega registrada para este funcionário no período selecionado.");
 
   // Cada item é considerado "atestado" quando possui confirmação registrada no sistema.
   const atestadosBase: boolean[] = (entregas || []).map((e: any) => {
@@ -579,7 +587,7 @@ export async function gerarFichaEPIPdf(
     },
     didDrawPage: (data) => {
       drawWatermark(doc, logo);
-      drawHeader(doc, logo);
+      drawHeader(doc, logo, opts.periodo);
       drawFooter(doc, data.pageNumber, totalPagesExp);
     }
   });
@@ -597,13 +605,6 @@ export async function gerarFichaEPIPdf(
   finalY = sectionTitle(doc, finalY, "Termo de Responsabilidade");
   finalY = drawTermo(doc, finalY);
 
-  // Local + data (linha curta)
-  doc.setFont("helvetica", "italic");
-  doc.setFontSize(7);
-  doc.setTextColor(C_BODY[0], C_BODY[1], C_BODY[2]);
-  doc.text(`${empresa.cidade || "—"}, ${format(new Date(), "dd 'de' MMMM 'de' yyyy")}`, PAGE_W - MX, finalY + 1, { align: "right" });
-  finalY += 4;
-
   // Seção — Comprovação fotográfica da entrega (validade jurídica)
   finalY = drawComprovacao(doc, finalY, comComprovante, fotoDataUrl);
 
@@ -614,7 +615,8 @@ export async function gerarFichaEPIPdf(
   const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i);
-    // Replace expression (jspdf can use putTotalPages)
+    drawHeader(doc, logo, opts.periodo);
+    drawFooter(doc, i, totalPagesExp);
   }
   if (typeof doc.putTotalPages === 'function') {
     doc.putTotalPages(totalPagesExp);

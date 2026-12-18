@@ -1,5 +1,8 @@
 # Roadmap
 
+- [x] Gerar PDF individual de EPI com período inclusivo e sem data de emissão impressa
+- [x] Validar filtros, download e apresentação da ficha por período com dados simulados, sem alterar registros reais
+
 - [x] Acessar todas as entregas pela ficha individual e reutilizar edição/exclusão
 - [x] Validar acesso às entregas antigas e edição na tela sem alterar dados reais
 

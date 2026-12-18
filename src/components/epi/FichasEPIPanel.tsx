@@ -9,6 +9,8 @@ import { format } from "date-fns";
 import { Button } from "@/components/ui/button";
 import FichaEPIItensDialog from "@/components/epi/FichaEPIItensDialog";
 import { carregarPaginasEPI } from "@/lib/carregarPaginasEPI";
+import PeriodoFichaEPIDialog from "@/components/epi/PeriodoFichaEPIDialog";
+import { PeriodoFichaEPI } from "@/lib/periodoFichaEPI";
 
 interface FuncRow {
   id: string;
@@ -50,6 +52,7 @@ const STATUS_LABEL: Record<string, { label: string; cls: string }> = {
 
 export default function FichasEPIPanel({ refreshKey = 0, onEdit, onDelete }: FichasEPIPanelProps) {
   const [fichaFunc, setFichaFunc] = useState<{ id: string; nome: string } | null>(null);
+  const [pdfSelecionado, setPdfSelecionado] = useState<{ funcionario: FuncRow; modo: "auto" | "assinado" | "branco" } | null>(null);
   const [rows, setRows] = useState<FuncRow[]>([]);
   const [obras, setObras] = useState<Obra[]>([]);
   const [loading, setLoading] = useState(true);
@@ -199,23 +202,20 @@ export default function FichasEPIPanel({ refreshKey = 0, onEdit, onDelete }: Fic
     }
   }
 
-  async function handlePdfFisico(r: FuncRow, modo: "auto" | "assinado" | "branco" = "auto") {
-    if (r.total_entregas === 0) {
-      toast({ title: "Sem entregas registradas", description: "Registre ao menos uma entrega de EPI antes de gerar a ficha.", variant: "destructive" });
-      return;
-    }
+  async function handlePdfFisico(r: FuncRow, modo: "auto" | "assinado" | "branco" = "auto", periodo?: PeriodoFichaEPI) {
     setBusy(r.id);
     try {
-      const blob = await gerarFichaEPIPdf(r.id, r.empresa_id, { modo });
+      const blob = await gerarFichaEPIPdf(r.id, r.empresa_id, { modo, periodo });
       const url = URL.createObjectURL(blob);
       const sufixo = modo === "assinado" ? "Assinada" : modo === "branco" ? "Em_Branco" : "Ficha";
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Ficha_EPI_${sufixo}_${r.nome.replace(/\s+/g, "_")}_${format(new Date(), "yyyyMMdd")}.pdf`;
+      a.download = `Ficha_EPI_${sufixo}_${r.nome.replace(/\s+/g, "_")}_${periodo ? `${periodo.inicio}_a_${periodo.fim}` : "Historico_Completo"}.pdf`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      setPdfSelecionado(null);
       toast({
         title: "PDF gerado!",
         description: modo === "assinado"
@@ -277,7 +277,7 @@ export default function FichasEPIPanel({ refreshKey = 0, onEdit, onDelete }: Fic
         </Button>
       </div>
       <p className="text-[11px] text-slate-500 bg-slate-50 p-4 rounded-xl border border-dashed border-slate-200">
-        Use <b>Abrir ficha</b> para consultar, editar ou excluir entregas de qualquer data. A ficha consolida automaticamente todo o histórico. <b>Nota:</b> Os botões de assinatura exigem entregas ativas registradas.
+        Use <b>Abrir ficha</b> para consultar, editar ou excluir entregas de qualquer data. Nos botões <b>PDF Assinado</b> e <b>PDF em Branco</b>, escolha o período ou gere o histórico completo, sem data de emissão impressa. <b>Nota:</b> Os botões de assinatura exigem entregas ativas registradas.
       </p>
 
       {/* Dashboard EPI KPIs */}
@@ -508,8 +508,8 @@ export default function FichasEPIPanel({ refreshKey = 0, onEdit, onDelete }: Fic
                             Assinatura Digital
                           </button>
                           <button
-                            onClick={() => handlePdfFisico(r, "assinado")}
-                            disabled={isBusy || r.total_entregas === 0}
+                            onClick={() => setPdfSelecionado({ funcionario: r, modo: "assinado" })}
+                            disabled={isBusy}
                             className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-100 disabled:opacity-40 disabled:cursor-not-allowed"
                             title="PDF com rubrica e assinatura eletrônica automática em TODOS os itens (após aprovação master)"
                           >
@@ -517,8 +517,8 @@ export default function FichasEPIPanel({ refreshKey = 0, onEdit, onDelete }: Fic
                             PDF Assinado
                           </button>
                           <button
-                            onClick={() => handlePdfFisico(r, "branco")}
-                            disabled={isBusy || r.total_entregas === 0}
+                            onClick={() => setPdfSelecionado({ funcionario: r, modo: "branco" })}
+                            disabled={isBusy}
                             className="inline-flex items-center gap-1 rounded-md border bg-card px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:opacity-40 disabled:cursor-not-allowed"
                             title="PDF sem rubricas — imprimir e colher assinatura manual"
                           >
@@ -537,6 +537,7 @@ export default function FichasEPIPanel({ refreshKey = 0, onEdit, onDelete }: Fic
         </div>
       </div>
 
+      {pdfSelecionado && <PeriodoFichaEPIDialog nome={pdfSelecionado.funcionario.nome} busy={busy === pdfSelecionado.funcionario.id} onClose={() => setPdfSelecionado(null)} onGenerate={periodo => handlePdfFisico(pdfSelecionado.funcionario, pdfSelecionado.modo, periodo)} />}
       {fichaFunc && onEdit && onDelete && (
         <FichaEPIItensDialog funcionario={fichaFunc} refreshKey={refreshKey} onClose={() => setFichaFunc(null)} onEdit={onEdit} onDelete={onDelete} />
       )}
